@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASCII Skokan</title>
+<style>
+  html,body{background:#0b0e14}
+  body{margin:0;color:#c8d3e0;font-family:Consolas,"Courier New",monospace;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
+  h1{font-size:16px;letter-spacing:6px;color:#7ee787;margin:4px 0 10px;font-weight:normal}
+  #hud{width:100%;max-width:1000px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:center;font-size:15px;margin-bottom:8px}
+  #hud b{color:#f2cc60;font-weight:normal}
+  #wrap{max-width:100%;overflow-x:auto}
+  #screen{font-size:clamp(7px,1.45vw,17px);line-height:1.08;background:#000;border:1px solid #30363d;border-radius:6px;padding:10px 12px;margin:0;white-space:pre;user-select:none}
+  .w{color:#6e7681}.g{color:#8b949e}.p{color:#7ee787;font-weight:bold}.c{color:#f2cc60}.s{color:#ff6b6b}
+  .e{color:#d2a8ff;font-weight:bold}.d{color:#56d4dd;font-weight:bold}.f{color:#c9a26b}.m{color:#e6edf3}.k{color:#2d333b}.x{color:#ff6b6b;font-weight:bold}
+  #help{font-size:13px;color:#8b949e;margin-top:10px;text-align:center;line-height:1.6}
+  kbd{border:1px solid #30363d;border-radius:4px;padding:0 5px;color:#c8d3e0}
+  #touch{display:none;gap:12px;margin-top:14px}
+  #touch button{font:inherit;font-size:22px;width:64px;height:64px;border-radius:12px;border:1px solid #30363d;background:#161b22;color:#c8d3e0;touch-action:none}
+  @media (pointer:coarse){#touch{display:flex}}
+</style>
+</head>
+<body>
+<h1>A S C I I &nbsp; S K O K A N</h1>
+<div id="hud">
+  <span>Úroveň: <b id="hLevel">1</b></span>
+  <span>Životy: <b id="hLives">♥♥♥</b></span>
+  <span>Mince: <b id="hCoins">0/0</b></span>
+  <span>Skóre: <b id="hScore">0</b></span>
+  <span>Rekord: <b id="hBest">0</b></span>
+</div>
+<div id="wrap"><pre id="screen"></pre></div>
+<div id="touch">
+  <button data-k="left">◀</button><button data-k="right">▶</button><button data-k="jump">▲</button>
+</div>
+<div id="help">
+  <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> pohyb &nbsp; <kbd>Mezerník</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> skok &nbsp; <kbd>P</kbd> pauza &nbsp; <kbd>R</kbd> restart úrovně<br>
+  <span class="p">@</span> ty &nbsp; <span class="c">o</span> mince &nbsp; <span class="e">M</span> příšera (skoč jí na hlavu) &nbsp; <span class="s">^</span> ostny &nbsp; <span class="d">D</span> dveře do další úrovně
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+//  ÚROVNĚ
+//  #  zeď / zem        =  pevná plošina      -  plošina, skrz kterou jde skočit zespodu
+//  ^  ostny            o  mince              E  příšera
+//  P  start hráče      D  dveře (cíl)
+// ---------------------------------------------------------------------------
+const LEVELS = [
+{ name: "Rozcvička", map: [
+"                                                                                          ",
+"                                                                                          ",
+"                                                                                          ",
+"                                                                                          ",
+"                                                                                          ",
+"                                                                                          ",
+"                                    o o o                                                 ",
+"                                   =======                                                ",
+"                            o o                                                           ",
+"                           =====                                                          ",
+"                    o o                                                                   ",
+"                   =====                                      o o           o o           ",
+"             o                                                                            ",
+"   P        ===      E           E            E          E                          D     ",
+"################   ##################^^^#############   ##########   ###################  ",
+"################   ##################^^^#############   ##########   ###################  ",
+]},
+{ name: "Jeskyně", map: [
+"################################################################################################",
+"#                                                  #######                                     #",
+"#                                                  #######                                     #",
+"#                                                  #######                                     #",
+"#                                                  #######                                     #",
+"#                                                  #######                                     #",
+"#                          o o o                   #######                                     #",
+"#                                           o o o  #######                                     #",
+"#                                           -----  #######         o o                         #",
+"#                           ###       o o o                        ---                o o      #",
+"#               o o         ###       -----                  o                                 #",
+"#       o o o   ----     ## ###                    o o o o   --                       ####     #",
+"#  P                     ## ###   E                  E                E     E         ####  D  #",
+"###############      ################       ###############      #############     #############",
+"###############      ################       ###############      #############     #############",
+"###############^^^^^^################^^^^^^^###############^^^^^^#############^^^^^#############",
+]},
+{ name: "Ostny a příšery", map: [
+"                                                                                                                ",
+"                                                                                                                ",
+"                                                                                                                ",
+"                                                                                                                ",
+"                                                                                                                ",
+"                                                                                                                ",
+"                                                                      o  o o o                                  ",
+"                                       o o o                             -----                                  ",
+"                                                                                                        D       ",
+"                                       ======                         ##                              #####     ",
+"     o o o          o o         o o                       o           ##                     o o o   E#####     ",
+"                                --- ==                    --       ## ##                            #########   ",
+"   P                ^^^    E            ^^^^    E    E          E  ## ##      E           ^^   E    #########   ",
+"###########    ################     ####################      ###################     ##########################",
+"###########    ################     ####################      ###################     ##########################",
+"###########^^^^################^^^^^####################^^^^^^###################^^^^^##########################",
+]},
+];
+
+// ---------------------------------------------------------------------------
+//  KONSTANTY
+// ---------------------------------------------------------------------------
+const VIEW_W = 64;
+const GRAVITY = 48, JUMP_V = 17, MAX_FALL = 24, CUT_JUMP = 0.45;
+const RUN = 9, ACC_GROUND = 80, ACC_AIR = 45, FRICTION = 70;
+const COYOTE = 0.09, JUMP_BUFFER = 0.12;
+const ENEMY_SPEED = 2.6, STOMP_BOUNCE = 12;
+const STEP = 1 / 120;
+
+const TITLE_ART = [
+  " ___ _  _____  _  __   _   _  _ ",
+  "/ __| |/ / _ \\| |/ /  /_\\ | \\| |",
+  "\\__ \\ ' < (_) | ' <  / _ \\| .` |",
+  "|___/_|\\_\\___/|_|\\_\\/_/ \\_\\_|\\_|",
+];
+
+// ---------------------------------------------------------------------------
+//  STAV
+// ---------------------------------------------------------------------------
+let state = "title";          // title | play | dead | levelDone | gameOver | win | paused
+let levelIdx = 0, lives = 3, score = 0, levelStartScore = 0;
+let grid, W, H, player, enemies, coinsTotal, coinsGot, stateTimer = 0, time = 0;
+let best = 0;
+try { best = +localStorage.getItem("asciiSkokanBest") || 0; } catch (e) {}
+
+const keys = { left: false, right: false, jump: false };
+let jumpPressedAt = -1;
+
+function loadLevel(i) {
+  const L = LEVELS[i];
+  H = L.map.length;
+  W = Math.max(...L.map.map(r => r.length));
+  grid = L.map.map(r => r.padEnd(W, " ").split(""));
+  enemies = []; coinsTotal = 0; coinsGot = 0;
+  let spawn = { x: 2, y: 2 };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = grid[y][x];
+    if (c === "P") { spawn = { x, y }; grid[y][x] = " "; }
+    else if (c === "E") { enemies.push(makeBody(x + 0.1, y + 0.2, 0.8, 0.8, -ENEMY_SPEED)); grid[y][x] = " "; }
+    else if (c === "o") coinsTotal++;
+  }
+  player = makeBody(spawn.x + 0.15, spawn.y + 0.1, 0.7, 0.9, 0);
+  player.coyote = 0; player.facing = 1; player.jumping = false;
+  levelStartScore = score;
+  jumpPressedAt = -1;
+  stateTimer = 0;
+}
+
+function makeBody(x, y, w, h, vx) {
+  return { x, y, w, h, vx, vy: 0, onGround: false, alive: true };
+}
+
+// ---------------------------------------------------------------------------
+//  FYZIKA
+// ---------------------------------------------------------------------------
+function tile(tx, ty) {
+  if (tx < 0 || tx >= W) return "#";
+  if (ty < 0 || ty >= H) return " ";
+  return grid[ty][tx];
+}
+const isSolid = c => c === "#" || c === "=";
+
+function moveX(o, dx) {
+  o.x += dx;
+  const top = Math.floor(o.y), bot = Math.floor(o.y + o.h - 1e-4);
+  if (dx > 0) {
+    const tx = Math.floor(o.x + o.w);
+    for (let ty = top; ty <= bot; ty++) if (isSolid(tile(tx, ty))) { o.x = tx - o.w; return true; }
+  } else if (dx < 0) {
+    const tx = Math.floor(o.x);
+    for (let ty = top; ty <= bot; ty++) if (isSolid(tile(tx, ty))) { o.x = tx + 1; return true; }
+  }
+  return false;
+}
+
+function moveY(o, dy) {
+  const prevBottom = o.y + o.h;
+  o.y += dy;
+  o.onGround = false;
+  const l = Math.floor(o.x), r = Math.floor(o.x + o.w - 1e-4);
+  if (dy > 0) {
+    const ty = Math.floor(o.y + o.h);
+    for (let tx = l; tx <= r; tx++) {
+      const c = tile(tx, ty);
+      if (isSolid(c) || (c === "-" && prevBottom <= ty + 1e-3)) {
+        o.y = ty - o.h; o.vy = 0; o.onGround = true; return;
+      }
+    }
+  } else if (dy < 0) {
+    const ty = Math.floor(o.y);
+    for (let tx = l; tx <= r; tx++) if (isSolid(tile(tx, ty))) { o.y = ty + 1; o.vy = 0; return; }
+  }
+}
+
+function overlapsTile(o, ch, shrink) {
+  const l = Math.floor(o.x + shrink), r = Math.floor(o.x + o.w - shrink);
+  const t = Math.floor(o.y + shrink), b = Math.floor(o.y + o.h - shrink);
+  for (let y = t; y <= b; y++) for (let x = l; x <= r; x++) if (tile(x, y) === ch) return { x, y };
+  return null;
+}
+
+const approach = (v, target, amount) => v < target ? Math.min(v + amount, target) : Math.max(v - amount, target);
+
+function updatePlayer(dt) {
+  const p = player;
+  const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (dir) p.facing = dir;
+  const acc = dir ? (p.onGround ? ACC_GROUND : ACC_AIR) : (p.onGround ? FRICTION : ACC_AIR * 0.5);
+  p.vx = approach(p.vx, dir * RUN, acc * dt);
+
+  p.coyote = p.onGround ? COYOTE : p.coyote - dt;
+  if (jumpPressedAt >= 0 && time - jumpPressedAt <= JUMP_BUFFER && p.coyote > 0) {
+    p.vy = -JUMP_V; p.coyote = 0; p.jumping = true; jumpPressedAt = -1;
+  }
+  if (p.jumping && !keys.jump && p.vy < 0) { p.vy *= CUT_JUMP; p.jumping = false; }
+  if (p.vy >= 0) p.jumping = false;
+
+  p.vy = Math.min(p.vy + GRAVITY * dt, MAX_FALL);
+  if (moveX(p, p.vx * dt)) p.vx = 0;
+  moveY(p, p.vy * dt);
+
+  // mince
+  let c;
+  while ((c = overlapsTile(p, "o", 0.05))) { grid[c.y][c.x] = " "; coinsGot++; score += 10; }
+  // ostny a pád
+  if (overlapsTile(p, "^", 0.2) || p.y > H + 1) return die();
+  // dveře
+  if (overlapsTile(p, "D", 0.2)) {
+    score += 250 + (coinsGot === coinsTotal ? 500 : 0);
+    state = "levelDone"; stateTimer = 0;
+  }
+}
+
+function updateEnemies(dt) {
+  for (const e of enemies) {
+    if (!e.alive) { e.deadTime += dt; continue; }
+    e.vy = Math.min(e.vy + GRAVITY * dt, MAX_FALL);
+    if (moveX(e, e.vx * dt)) e.vx = -e.vx;
+    moveY(e, e.vy * dt);
+    if (e.onGround) {
+      const ahead = e.vx > 0 ? Math.floor(e.x + e.w + 0.05) : Math.floor(e.x - 0.05);
+      const below = tile(ahead, Math.floor(e.y + e.h + 0.1));
+      if (!isSolid(below) && below !== "-") e.vx = -e.vx;
+    }
+    if (e.y > H + 2) e.alive = false;
+
+    const p = player;
+    if (p.x < e.x + e.w && p.x + p.w > e.x && p.y < e.y + e.h && p.y + p.h > e.y) {
+      if (p.vy > 0 && p.y + p.h - e.y < 0.55) {
+        e.alive = false; e.deadTime = 0;
+        p.vy = -STOMP_BOUNCE; p.jumping = keys.jump;
+        score += 100;
+      } else return die();
+    }
+  }
+}
+
+function die() {
+  if (state !== "play") return;
+  state = "dead"; stateTimer = 0;
+}
+
+// ---------------------------------------------------------------------------
+//  HERNÍ SMYČKA
+// ---------------------------------------------------------------------------
+function update(dt) {
+  time += dt;
+  stateTimer += dt;
+  if (state === "play") {
+    updatePlayer(dt);
+    if (state === "play") updateEnemies(dt);
+  } else if (state === "dead" && stateTimer > 1.3) {
+    lives--;
+    score = levelStartScore;
+    if (lives <= 0) { state = "gameOver"; saveBest(); }
+    else { loadLevel(levelIdx); state = "play"; }
+  } else if (state === "levelDone" && stateTimer > 1.6) {
+    levelIdx++;
+    if (levelIdx >= LEVELS.length) { state = "win"; saveBest(); }
+    else { loadLevel(levelIdx); state = "play"; }
+  }
+}
+
+function saveBest() {
+  if (score > best) { best = score; try { localStorage.setItem("asciiSkokanBest", best); } catch (e) {} }
+}
+
+function newGame() {
+  levelIdx = 0; lives = 3; score = 0;
+  loadLevel(0); state = "play";
+}
+
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min((now - last) / 1000, 0.1);
+  last = now;
+  while (acc >= STEP) { update(STEP); acc -= STEP; }
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------------------
+//  VYKRESLOVÁNÍ (všechno je jen text)
+// ---------------------------------------------------------------------------
+const screenEl = document.getElementById("screen");
+const hud = {
+  level: document.getElementById("hLevel"), lives: document.getElementById("hLives"),
+  coins: document.getElementById("hCoins"), score: document.getElementById("hScore"), best: document.getElementById("hBest"),
+};
+
+function hash(x, y) {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = (h ^ (h >>> 13)) * 1274126177;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function render() {
+  const vw = Math.min(VIEW_W, W);
+  const camX = Math.max(0, Math.min(W - vw, Math.round(player.x + player.w / 2 - vw / 2)));
+  const chars = [], cls = [];
+  for (let y = 0; y < H; y++) { chars.push(new Array(vw).fill(" ")); cls.push(new Array(vw).fill("")); }
+  const put = (x, y, ch, c) => { if (x >= 0 && x < vw && y >= 0 && y < H) { chars[y][x] = ch; cls[y][x] = c; } };
+
+  // pozadí – hvězdy s paralaxou
+  const par = Math.floor(camX * 0.5);
+  for (let y = 0; y < H - 3; y++) for (let x = 0; x < vw; x++) {
+    const h = hash(x + par, y);
+    if (h % 41 === 0) put(x, y, h % 3 ? "." : "+", "k");
+  }
+
+  // dlaždice
+  const blink = Math.floor(time * 3) % 2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < vw; x++) {
+    const c = grid[y][x + camX];
+    switch (c) {
+      case "#": {
+        const top = y > 0 && grid[y - 1][x + camX] !== "#";
+        put(x, y, top ? "#" : (hash(x + camX, y) % 5 ? "#" : "%"), top ? "g" : "w"); break;
+      }
+      case "=": put(x, y, "=", "f"); break;
+      case "-": put(x, y, "-", "f"); break;
+      case "^": put(x, y, "^", "s"); break;
+      case "o": put(x, y, (hash(x + camX, y) + Math.floor(time * 4)) % 4 === 0 ? "O" : "o", "c"); break;
+      case "D": put(x, y, "D", "d"); if (y > 0 && grid[y - 1][x + camX] === " ") put(x, y - 1, blink ? "*" : " ", "d"); break;
+    }
+  }
+
+  // příšery
+  for (const e of enemies) {
+    const ex = Math.floor(e.x + e.w / 2) - camX, ey = Math.floor(e.y + e.h / 2);
+    if (e.alive) put(ex, ey, Math.floor(time * 5) % 2 ? "M" : "W", "e");
+    else if (e.deadTime < 0.4) put(ex, ey, "_", "e");
+  }
+
+  // hráč
+  if (state !== "title") {
+    const px = Math.floor(player.x + player.w / 2) - camX, py = Math.floor(player.y + player.h / 2);
+    if (state === "dead") put(px, py, blink ? "X" : "x", "x");
+    else put(px, py, "@", "p");
+  }
+
+  // překryvné zprávy
+  if (state === "title") {
+    box(chars, cls, vw, H, [
+      ...TITLE_ART, "",
+      "Posbírej mince, skákej příšerám na hlavu",
+      "a doběhni ke dveřím  D", "",
+      best ? `Rekord: ${best}` : "",
+      blink ? ">>  Stiskni ENTER nebo MEZERNÍK  <<" : "",
+    ]);
+  } else if (state === "paused") {
+    box(chars, cls, vw, H, ["P A U Z A", "", "P = pokračovat"]);
+  } else if (state === "levelDone") {
+    box(chars, cls, vw, H, [`Úroveň ${levelIdx + 1} hotová!`, coinsGot === coinsTotal ? "Všechny mince! +500" : `Mince ${coinsGot}/${coinsTotal}`]);
+  } else if (state === "gameOver") {
+    box(chars, cls, vw, H, ["K O N E C   H R Y", "", `Skóre: ${score}`, `Rekord: ${best}`, "", "ENTER = hrát znovu"]);
+  } else if (state === "win") {
+    box(chars, cls, vw, H, ["\\o/  V Y H R Á L   J S I !  \\o/", "", `Skóre: ${score}`, `Rekord: ${best}`, "", "ENTER = hrát znovu"]);
+  } else if (state === "play" && time < 0) {
+    // nic
+  }
+
+  // úvodní jméno úrovně
+  if (state === "play" && stateTimer < 1.5) {
+    const t = `- ${levelIdx + 1}. ${LEVELS[levelIdx].name} -`;
+    const sx = Math.floor((vw - t.length) / 2);
+    for (let i = 0; i < t.length; i++) put(sx + i, 1, t[i], "m");
+  }
+
+  // sestavení HTML
+  let out = "";
+  for (let y = 0; y < H; y++) {
+    let run = "", runCls = null;
+    for (let x = 0; x < vw; x++) {
+      const c = cls[y][x];
+      if (c !== runCls) { out += flush(run, runCls); run = ""; runCls = c; }
+      run += chars[y][x];
+    }
+    out += flush(run, runCls) + (y < H - 1 ? "\n" : "");
+  }
+  screenEl.innerHTML = out;
+
+  hud.level.textContent = `${levelIdx + 1}/${LEVELS.length}`;
+  hud.lives.textContent = lives > 0 ? "♥".repeat(lives) : "-";
+  hud.coins.textContent = `${coinsGot}/${coinsTotal}`;
+  hud.score.textContent = score;
+  hud.best.textContent = Math.max(best, score);
+}
+
+function flush(text, c) {
+  if (!text) return "";
+  const t = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return c ? `<span class="${c}">${t}</span>` : t;
+}
+
+function box(chars, cls, vw, vh, lines) {
+  const inner = Math.min(vw - 4, Math.max(...lines.map(l => l.length)) + 4);
+  const h = lines.length + 2;
+  const sx = Math.floor((vw - inner - 2) / 2), sy = Math.max(0, Math.floor((vh - h) / 2));
+  for (let j = 0; j < h; j++) for (let i = 0; i < inner + 2; i++) {
+    let ch = " ";
+    const edgeY = j === 0 || j === h - 1, edgeX = i === 0 || i === inner + 1;
+    if (edgeY && edgeX) ch = "+"; else if (edgeY) ch = "-"; else if (edgeX) ch = "|";
+    else {
+      const line = lines[j - 1] || "";
+      const off = Math.floor((inner - line.length) / 2) + 1;
+      const k = i - off;
+      if (k >= 0 && k < line.length) ch = line[k];
+    }
+    if (sy + j < vh) { chars[sy + j][sx + i] = ch; cls[sy + j][sx + i] = (j > 0 && j <= TITLE_ART.length && state === "title") ? "p" : "m"; }
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  OVLÁDÁNÍ
+// ---------------------------------------------------------------------------
+const KEYMAP = {
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+  ArrowUp: "jump", KeyW: "jump", Space: "jump",
+};
+
+function pressJump() { jumpPressedAt = time; }
+
+addEventListener("keydown", e => {
+  const k = KEYMAP[e.code];
+  if (k || e.code === "Enter") e.preventDefault();
+  if (state === "title" || state === "gameOver" || state === "win") {
+    if (e.code === "Enter" || e.code === "Space") { newGame(); keys.jump = false; return; }
+  }
+  if (e.code === "KeyP" && (state === "play" || state === "paused")) { state = state === "play" ? "paused" : "play"; return; }
+  if (e.code === "KeyR" && state === "play") { die(); return; }
+  if (k) {
+    if (k === "jump" && !keys.jump && !e.repeat) pressJump();
+    keys[k] = true;
+  }
+});
+addEventListener("keyup", e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+addEventListener("blur", () => { keys.left = keys.right = keys.jump = false; });
+
+for (const b of document.querySelectorAll("#touch button")) {
+  const k = b.dataset.k;
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    if (state === "title" || state === "gameOver" || state === "win") { newGame(); return; }
+    if (k === "jump") pressJump();
+    keys[k] = true;
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, () => { keys[k] = false; });
+}
+
+loadLevel(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
